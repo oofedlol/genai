@@ -1,36 +1,40 @@
 #pip install -U langchain cohere langchain-community
 
-import cohere
 from langchain_core.prompts import PromptTemplate
+from langchain_cohere import ChatCohere
 
-print("Enter API Key")
-api_key = input()
+path="Teaching.txt"
 
-co = cohere.Client(api_key)
+try:
+    with open(path, 'r') as file:
+        content = file.read()
+        print(content)
+except FileNotFoundError:
+    print(f"File '{path}' not found.")
+    exit()
 
-text = """
-Artificial Intelligence is transforming industries like healthcare and education.
-It helps in automation, decision making and improves efficiency.
-However, it also raises ethical concerns.
+COHERE_API_KEY=""
+llm=ChatCohere(
+    cohere_api_key=COHERE_API_KEY,
+    model="command-a-03-2025")
+
+template="""
+You are an AI Assistant.
+Read the following text and provide:
+1. A summary of the text.
+2. Three Key points.
+3. Sentimet of the text (positive, negative, neutral).
+Text: {content}
 """
 
-template = """
-Summarize the following text.
-Give 3 key points.
-Tell sentiment (Positive/Negative/Neutral).
+prompt=PromptTemplate(input_variables=["content"], template=template)
+formatted_prompt=prompt.format(content=content)
 
-Text:
-{text}
-"""
-
-prompt = PromptTemplate.from_template(template)
-
-final_prompt = prompt.format(text=text)
-
-response = co.chat(
-    model="command-r-plus",
-    message=final_prompt
-)
-
-print("\nOutput:\n")
-print(response.text)
+if not COHERE_API_KEY:
+    print("COHERE_API_KEY is empty. Set it before invoking the model.")
+else:
+    try:
+        res=llm.invoke(formatted_prompt)
+        print(res)
+    except Exception as e:
+        print("An error occurred while invoking the language model:", str(e))
