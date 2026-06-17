@@ -1,41 +1,89 @@
-#pip install wikipedia-api pydantic
+# Install:
+# pip install langchain langchain-community langchain-core
+# pip install wikipedia pydantic
 
-import wikipediaapi
-import re
-from pydantic import BaseModel
+from langchain_core.prompts import PromptTemplate
+from langchain_core.output_parsers import PydanticOutputParser
+from langchain_community.llms import Cohere
+from pydantic import BaseModel, Field
+import wikipedia
+import os
 
-# Schema 
-class InstitutionDetails(BaseModel):
-    founder   : str | None
-    founded   : str | None
-    employees : str | None
-    summary   : str | None
+# -----------------------------------
+# Cohere API Key
+# -----------------------------------
+os.environ["COHERE_API_KEY"] = "YOUR_API_KEY"
 
-# Fetch & Parse 
-def fetch_details(name):
-    wiki = wikipediaapi.Wikipedia(
-        user_agent="InstitutionFetcher/1.0",
-        language='en'
-    )
-    page = wiki.page(name)
+# -----------------------------------
+# Get Institution Name
+# -----------------------------------
+institution = input("Enter Institution Name: ")
 
-    if not page.exists():
-        print("Page not found."); return
+# -----------------------------------
+# Fetch Wikipedia Content
+# -----------------------------------
+wiki_text = wikipedia.summary(institution, sentences=10)
 
-    text = page.text
+# -----------------------------------
+# Pydantic Schema
+# -----------------------------------
+class InstitutionInfo(BaseModel):
+    founder: str = Field(description="Founder of the institution")
+    founded_year: str = Field(description="Year founded")
+    branches: str = Field(description="Current branches/campuses")
+    employees: str = Field(description="Number of employees")
+    summary: str = Field(description="4-line summary")
 
-    founder  = re.search(r'(?:founded by|founder[s]?)\s*[:\-]?\s*([^,;\n.]+)', text[:1000], re.IGNORECASE)
-    founded  = re.search(r'(?:founded|established).*?(\d{4})', text, re.IGNORECASE)
-    employees= re.search(r'(\d{1,3}(?:,\d{3})+)\s+(?:employees|staff|faculty)', text, re.IGNORECASE)
+# -----------------------------------
+# Output Parser
+# -----------------------------------
+parser = PydanticOutputParser(pydantic_object=InstitutionInfo)
 
-    result = InstitutionDetails(
-        founder   = founder.group(1).strip() if founder   else None,
-        founded   = founded.group(1)         if founded   else None,
-        employees = employees.group(1)       if employees else None,
-        summary   = page.summary[:300]
-    )
+# -----------------------------------
+# Prompt Template
+# -----------------------------------
+template = """
+Extract the following details from the text.
 
-    print(result.model_dump())
+Text:
+{data}
 
-# ── Run ───────────────────────────────────────────────────────────────────────
-fetch_details(input("Enter Institution Name: "))
+{format_instructions}
+"""
+
+prompt = PromptTemplate(
+    template=template,
+    input_variables=["data"],
+    partial_variables={
+        "format_instructions": parser.get_format_instructions()
+    }
+)
+
+final_prompt = prompt.format(data=wiki_text)
+
+# -----------------------------------
+# Load LLM
+# -----------------------------------
+llm = Cohere(model="command", temperature=0)
+
+# -----------------------------------
+# Invoke Chain
+# -----------------------------------
+response = llm.invoke(final_prompt)
+
+# -----------------------------------
+# Parse Output
+# -----------------------------------
+result = parser.parse(response)
+
+# -----------------------------------
+# Display Result
+# -----------------------------------
+print("\nInstitution Details:\n")
+
+print("Founder       :", result.founder)
+print("Founded Year  :", result.founded_year)
+print("Branches      :", result.branches)
+print("Employees     :", result.employees)
+print("Summary       :", result.summary)
+# Split
